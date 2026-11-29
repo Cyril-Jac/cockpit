@@ -4,7 +4,7 @@
 const CFG = {
   url: "https://nnfrnhyitpbrbpjnmgfp.supabase.co",
   key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uZnJuaHlpdHBicmJwam5tZ2ZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NDAxODMsImV4cCI6MjExMDExNjE4M30.z8W82Iud-IjFmLd-Eu-nQHA_sSNrvP7Ti0nDpeOWZe0",
-  version: "1.4.0",
+  version: "1.5.0",
 };
 const TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("test");
 const $ = (s, el = document) => el.querySelector(s);
@@ -121,6 +121,7 @@ const ABFRAGEN = () => {
       .neq("status", "test").gte("erstellt", new Date(Date.now() - 28 * 864e5).toISOString()).order("erstellt", { ascending: false }).limit(300),
     fraufgaben: (q) => q.from("freigaben").select("id,ziel").eq("status", "offen").eq("typ", "Aufgabe"),
     aufwand: (q) => q.from("v_cyril_aufwand").select("*").gte("tag", vor45).order("tag", { ascending: false }),
+    gipfelfenster: (q) => q.from("gipfelfenster").select("tag,lauf,erstellt,fenster,lage,vorschlaege").gte("tag", h).order("tag"),
   };
 };
 
@@ -478,6 +479,7 @@ function seiteHeute() {
   h += sek("Weitere Aufgaben", auf.length, `<button class="alle" id="b-filter2">Ausgeblendet</button>`);
   h += `<div class="karte liste-karte">${auf.length ? `<ul class="liste">${sicht.map(aufgabeZeile).join("")}</ul>` : `<div class="leer gross">Alles erledigt ✓</div>`}
     ${auf.length > 6 ? `<button class="knopf mehrzeigen" id="mehr">${S.mehr ? "Weniger zeigen" : `Alle ${auf.length} zeigen`}</button>` : ""}<div class="wischhinweis">Nach rechts wischen = erledigt · nach links = später</div></div>`;
+  h += gipfelKarte();
   h += lastKarte();
   h += wocheKarte();
   const ein = d.eingaben || [];
@@ -485,6 +487,34 @@ function seiteHeute() {
   if (!window.matchMedia("(display-mode: standalone)").matches && !navigator.standalone && /iPhone|iPad/.test(navigator.userAgent))
     h += `<div class="banner">📲 <div>Als App installieren: unten auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>.</div></div>`;
   return h;
+}
+// ---------------------------------------------------------------- Gipfelfenster (29.11.2026): Wochenend-Wanderungen per ÖV ab Basel
+// Gefüllt von GitHub Actions (gipfelfenster/), Do/Fr/Sa/So. Zeigt je Tag die beste Tour mit Zügen, darunter Alternativen.
+function gipfelKarte() {
+  const ab = isoTag(heute());
+  const tage = (S.d?.gipfelfenster || []).filter((g) => String(g.tag) >= ab).sort((a, z) => String(a.tag).localeCompare(String(z.tag)));
+  if (!tage.length) return "";
+  const tour = (v) => {
+    const hin = v.hin || {}, zur = v.zurueck || {};
+    const zuege = hin.ab ? `Basel ab ${esc(hin.ab)}${hin.an ? `, ${esc(v.start)} an ${esc(hin.an)}` : ""}${zur.an ? ` · zurück in Basel ${esc(zur.an)}` : ""}` : "";
+    const links = [hin.link ? `<a ${linkAttr(hin.link)}>Hinfahrt ↗</a>` : "", zur.link ? `<a ${linkAttr(zur.link)}>Rückfahrt ↗</a>` : ""].filter(Boolean).join(" · ");
+    return `<div class="titel">${esc(v.name)}</div>
+      <div class="meta">${esc(v.zeit_h)} h · ${esc(v.km)} km · +${esc(v.auf)} m · ${esc(v.schwierigkeit || "")} · bis ${esc(v.hoechster_punkt)} m · unterwegs ${esc(v.beginn || "")}–${esc(v.ende || "")}</div>
+      ${(v.merkmale || []).length ? `<div class="meta">${esc(v.merkmale.join(", "))}</div>` : ""}
+      ${zuege ? `<div class="meta">${zuege}</div>` : ""}${links ? `<div class="meta">${links}</div>` : ""}`;
+  };
+  const li = tage.map((t) => {
+    const gut = (t.vorschlaege || []).filter((v) => !v.ausschluss);
+    const top = gut[0], rest = gut.slice(1, 3);
+    const mehr = [top?.hinweis ? esc(top.hinweis) : "",
+      rest.length ? "Alternativen: " + rest.map((v) => `${esc(v.name)} (${esc((v.merkmale || [])[0] || v.punkte + " Punkte")})`).join(", ") : "",
+      `Prognose MeteoSwiss ${esc(String(t.lauf || "").replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/, "$3.$2. $4:$5 UTC"))}. Wegzustand und Bergbahnen vor Ort prüfen.`].filter(Boolean).join("<br>");
+    return `<li><div class="reihe"><div class="l"><div class="meta"><b>${datumKurz(t.tag)}</b> · ${esc(t.lage || "")}</div></div>
+      <div class="r">${t.fenster ? '<span class="chip gruen">Fenster</span>' : '<span class="chip">mit Abstrichen</span>'}</div></div>
+      ${top ? tour(top) : ""}
+      <details class="details" data-k="gf-${esc(t.tag)}"${offen("gf-" + t.tag)}><summary>Mehr</summary>${mehr}</details></li>`;
+  }).join("");
+  return sek("Wochenende: Gipfelfenster", tage.filter((t) => t.fenster).length || "") + `<div class="karte liste-karte"><ul class="liste">${li}</ul></div>`;
 }
 function beleg(b) {
   const s = String(b || ""); const m = s.match(/https?:\/\/\S+|#s\/[0-9a-f]{32}/i);
