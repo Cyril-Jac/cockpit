@@ -4,7 +4,7 @@
 const CFG = {
   url: "https://nnfrnhyitpbrbpjnmgfp.supabase.co",
   key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uZnJuaHlpdHBicmJwam5tZ2ZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NDAxODMsImV4cCI6MjExMDExNjE4M30.z8W82Iud-IjFmLd-Eu-nQHA_sSNrvP7Ti0nDpeOWZe0",
-  version: "1.5.0",
+  version: "1.5.1",
 };
 const TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("test");
 const $ = (s, el = document) => el.querySelector(s);
@@ -817,8 +817,7 @@ function kompassKarte() {
   const ws = nichtCfd.reduce((s, p) => s + +p.wert_chf, 0) || 1;
   const kern = nichtCfd.filter((p) => p.topf === "kern").reduce((s, p) => s + +p.wert_chf, 0);
   const trading = pos.filter((p) => p.topf !== "kern").reduce((s, p) => s + +p.wert_chf, 0);
-  const topf = strat("trading_topf"), kl = +(strat("klumpen_max") ?? 0.15);
-  const gross = nichtCfd.filter((p) => p.topf !== "kern").map((p) => ({ p, a: +p.wert_chf / ws })).filter((x) => x.a > kl).sort((a, z) => z.a - a.a);
+  const topf = strat("trading_topf");
   const w = (d.wscheck || [])[0] || d.wscheck || {};
   const faktor = +(w.volumen_faktor ?? 0), maxF = steuerRegel("safe_volumen_faktor") ?? 5;
   const krit = [
@@ -831,9 +830,8 @@ function kompassKarte() {
   const verletzt = krit.filter((k) => k.ok === false).length;
   const regeln = [
     { ok: true, name: "Kern", ist: `${pct(kern / ws)} der Wertschriften` },
-    { ok: topf ? trading >= topf.start * 0.5 : null, name: "Trading-Topf", ist: topf ? `${chf0(trading)} von ${chf0(topf.start)} (${trading >= topf.start ? "+" : MINUS}${pct(Math.abs(trading / topf.start - 1))})` : chf0(trading) },
-    { ok: !gross.length, name: `Klumpen > ${pct(kl)}`, ist: gross.length ? gross.map((x) => `${x.p.symbol.split(":")[0]} ${pct(x.a)}`).join(", ") : "keiner" },
-    { ok: cfd.length <= 4, name: "CFD offen", ist: `${cfd.length} · Engagement ${chf0(cfd.reduce((s, p) => s + Math.abs(+p.engagement_chf || 0), 0))}` },
+    { ok: null, name: "Trading-Topf (Stand, ohne Gewichte)", ist: topf ? `${chf0(trading)} von ${chf0(topf.start)} (${trading >= topf.start ? "+" : MINUS}${pct(Math.abs(trading / topf.start - 1))})` : chf0(trading) },
+    { ok: null, name: "CFD offen", ist: `${cfd.length} · Engagement ${chf0(cfd.reduce((s, p) => s + Math.abs(+p.engagement_chf || 0), 0))}` },
   ];
   const zeile = (r) => `<div class="regel"><span class="ampel ${r.ok === true ? "gut" : r.ok === false ? "schlecht" : ""}"></span><span class="n">${esc(r.name)}</span><span class="i">${esc(r.ist)}</span></div>`;
   return sek("Anlage-Kompass") + `<div class="karte">${regeln.map(zeile).join("")}</div>` +
